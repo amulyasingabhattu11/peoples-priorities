@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "gdgproject-b3e48"
-  }
+  },
+  "targets": {
+    "gdgproject-b3e48": {
+      "hosting": {
+        "citizen": [
+          "gdgproject-b3e48"
+        ],
+        "dashboard": [
+          "gdgproject-dashboard"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }
