@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
-
-const FUNCTIONS_BASE = import.meta.env.VITE_FUNCTIONS_URL || "https://us-central1-YOUR_PROJECT.cloudfunctions.net";
+import { fetchSubmissionStatus } from "../lib/firestoreService.js";
 
 const STATUS_LABELS = {
   received: "Received",
@@ -19,13 +18,13 @@ export default function StatusPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
-  // Auto-fill tracking ID from URL param
+  // Auto-fill and fetch from URL param
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const id = params.get("id");
     if (id) {
-      setTrackingId(id);
-      fetchStatus(id);
+      setTrackingId(id.toUpperCase());
+      fetchStatus(id.toUpperCase());
     }
   }, []);
 
@@ -39,14 +38,14 @@ export default function StatusPage() {
     setError(null);
     setResult(null);
     try {
-      const resp = await fetch(`${FUNCTIONS_BASE}/status/${idToCheck}`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "Not found");
+      const data = await fetchSubmissionStatus(idToCheck);
       setResult(data);
     } catch (err) {
-      setError(err.message === "Not found"
-        ? "Tracking ID not found. Please check and try again."
-        : "Could not fetch status. Please try again.");
+      setError(
+        err.message === "Tracking ID not found"
+          ? "Tracking ID not found. Please check and try again."
+          : "Could not fetch status. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -71,7 +70,7 @@ export default function StatusPage() {
               id="trackingId"
               value={trackingId}
               onChange={e => setTrackingId(e.target.value.toUpperCase())}
-              placeholder="PP-2024-XXXXX"
+              placeholder="PP-2026-XXXXX"
               style={{ fontFamily: "monospace", letterSpacing: ".05em" }}
               required
             />
@@ -86,7 +85,6 @@ export default function StatusPage() {
       {result && (
         <div className="card">
           <h3 style={{ marginBottom: "1rem" }}>Submission Details</h3>
-
           <div style={{ display: "grid", gap: ".75rem" }}>
             <InfoRow label="Tracking ID" value={result.tracking_id} mono />
             <InfoRow label="Category" value={capitalize(result.category)} />
@@ -119,8 +117,10 @@ export default function StatusPage() {
 
 function InfoRow({ label, value, mono }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
-      padding: ".5rem 0", borderBottom: "1px solid var(--color-border)" }}>
+    <div style={{
+      display: "flex", justifyContent: "space-between", alignItems: "center",
+      padding: ".5rem 0", borderBottom: "1px solid var(--color-border)"
+    }}>
       <span style={{ fontSize: ".85rem", color: "var(--color-text-secondary)" }}>{label}</span>
       <span style={{ fontFamily: mono ? "monospace" : "inherit", fontWeight: mono ? 600 : 400 }}>{value}</span>
     </div>

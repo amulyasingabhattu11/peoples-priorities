@@ -1,9 +1,5 @@
 import { useState, useRef } from "react";
-
-// Use local emulator in development, deployed URL in production
-const FUNCTIONS_BASE = import.meta.env.DEV
-  ? "http://localhost:5001/gdgproject-b3e48/us-central1"
-  : (import.meta.env.VITE_FUNCTIONS_URL || "https://us-central1-gdgproject-b3e48.cloudfunctions.net");
+import { submitRequest } from "../lib/firestoreService.js";
 
 const CATEGORIES = [
   { value: "", label: "AI will detect — or choose manually" },
@@ -75,7 +71,7 @@ export default function SubmitPage() {
     setRecordingTime(0);
   }
 
-  // ── Location capture ──────────────────────────────────────────────────────
+  // ── GPS Location with reverse geocoding ───────────────────────────────────
 
   function captureLocation() {
     if (!navigator.geolocation) return setError("Geolocation not supported in this browser.");
@@ -84,34 +80,31 @@ export default function SubmitPage() {
         const { latitude: lat, longitude: lng } = pos.coords;
         setLocation({ lat, lng });
 
-        // Reverse geocode using Google Maps Geocoding API or free OpenStreetMap Nominatim
+        // Reverse geocode using free OpenStreetMap Nominatim
         try {
           const resp = await fetch(
             `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`
           );
           const data = await resp.json();
-          if (data && data.address) {
+          if (data?.address) {
             const a = data.address;
-            // Build a readable locality string from available fields
             const parts = [
               a.suburb || a.neighbourhood || a.village || a.town || a.city_district,
               a.city || a.town || a.county,
               a.state
             ].filter(Boolean);
             const address = parts.join(", ");
-            if (address) {
-              setForm(f => ({ ...f, ward_village: address }));
-            }
+            if (address) setForm(f => ({ ...f, ward_village: address }));
           }
         } catch {
-          // Geocoding failed silently — user can still type manually
+          // Silent fallback — coordinates are still stored
         }
       },
       () => setError("Could not get location. Please enter your ward/village name manually.")
     );
   }
 
-  // ── Submission ────────────────────────────────────────────────────────────
+  // ── Submit ────────────────────────────────────────────────────────────────
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -124,7 +117,6 @@ export default function SubmitPage() {
 
     setSubmitting(true);
     try {
-      // Convert blobs to base64
       let voice_note_base64 = null, voice_note_mime = null;
       if (voiceBlob) {
         voice_note_base64 = await blobToBase64(voiceBlob);
@@ -137,33 +129,29 @@ export default function SubmitPage() {
         photo_mime = photoFile.type;
       }
 
-      const payload = {
-        ...form,
-        consent: form.consent ? "true" : "false",
+      const data = await submitRequest({
+        name: form.name,
+        phone: form.phone,
+        ward_village: form.ward_village,
+        category: form.category,
+        description: form.description,
         lat: location?.lat || null,
         lng: location?.lng || null,
         voice_note_base64,
         voice_note_mime,
         photo_base64,
         photo_mime
-      };
-
-      const resp = await fetch(`${FUNCTIONS_BASE}/submit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
       });
-
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "Submission failed");
 
       setResult(data);
     } catch (err) {
-      setError(err.message);
+      setError("Submission failed: " + err.message);
     } finally {
       setSubmitting(false);
     }
   }
+
+  // ── Success screen ────────────────────────────────────────────────────────
 
   if (result) {
     return (
@@ -182,12 +170,20 @@ export default function SubmitPage() {
           <a href={`/status?id=${result.tracking_id}`}>Check submission status →</a>
         </p>
         <button className="btn btn-outline btn-full" style={{ marginTop: ".5rem" }}
-          onClick={() => { setResult(null); setForm({ name:"",phone:"",ward_village:"",category:"",description:"",consent:false }); setVoiceBlob(null); setPhotoFile(null); }}>
+          onClick={() => {
+            setResult(null);
+            setForm({ name: "", phone: "", ward_village: "", category: "", description: "", consent: false });
+            setVoiceBlob(null);
+            setPhotoFile(null);
+            setLocation(null);
+          }}>
           Submit another request
         </button>
       </div>
     );
   }
+
+  // ── Form ──────────────────────────────────────────────────────────────────
 
   return (
     <form onSubmit={handleSubmit}>
@@ -200,12 +196,12 @@ export default function SubmitPage() {
         {error && <div className="alert alert-error">{error}</div>}
 
         <div className="form-group">
-          <label htmlFor="name">Your Name <span style={{fontWeight:400,color:"var(--color-text-secondary)"}}>(optional)</span></label>
+          <label htmlFor="name">Your Name <span style={{ fontWeight: 400, color: "var(--color-text-secondary)" }}>(optional)</span></label>
           <input id="name" name="name" value={form.name} onChange={handleChange} placeholder="Ramesh Kumar" />
         </div>
 
         <div className="form-group">
-          <label htmlFor="phone">Phone Number <span style={{fontWeight:400,color:"var(--color-text-secondary)"}}>(optional — to receive status updates)</span></label>
+          <label htmlFor="phone">Phone Number <span style={{ fontWeight: 400, color: "var(--color-text-secondary)" }}>(optional — to receive status updates)</span></label>
           <input id="phone" name="phone" type="tel" value={form.phone} onChange={handleChange} placeholder="+91 XXXXX XXXXX" />
         </div>
 
@@ -213,8 +209,12 @@ export default function SubmitPage() {
           <label htmlFor="ward_village">Village / Ward *</label>
           <input id="ward_village" name="ward_village" value={form.ward_village} onChange={handleChange}
             placeholder="e.g. Ward 7, Nagpur or Ralegaon Village" required />
-          <p className="form-hint">Or <button type="button" className="btn btn-outline" style={{padding:".2rem .6rem",fontSize:".8rem"}} onClick={captureLocation}>
-            📍 Use my GPS location</button> {location && <span style={{color:"var(--color-success)"}}>✓ Location captured</span>}</p>
+          <p className="form-hint">
+            Or <button type="button" className="btn btn-outline" style={{ padding: ".2rem .6rem", fontSize: ".8rem" }} onClick={captureLocation}>
+              📍 Use my GPS location
+            </button>
+            {location && <span style={{ color: "var(--color-success)", marginLeft: ".5rem" }}>✓ Location captured</span>}
+          </p>
         </div>
 
         <div className="form-group">
@@ -233,7 +233,7 @@ export default function SubmitPage() {
         </div>
 
         <div className="form-group">
-          <label>Voice Note <span style={{fontWeight:400,color:"var(--color-text-secondary)"}}>(optional)</span></label>
+          <label>Voice Note <span style={{ fontWeight: 400, color: "var(--color-text-secondary)" }}>(optional)</span></label>
           {!voiceBlob && !isRecording && (
             <button type="button" className="btn btn-outline" onClick={startRecording}>🎙️ Record Voice Note</button>
           )}
@@ -247,14 +247,14 @@ export default function SubmitPage() {
           {voiceBlob && !isRecording && (
             <div className="recorder-wrapper">
               <span>✅ Voice note recorded ({Math.round(voiceBlob.size / 1024)}KB)</span>
-              <audio controls src={URL.createObjectURL(voiceBlob)} style={{height:"32px"}} />
+              <audio controls src={URL.createObjectURL(voiceBlob)} style={{ height: "32px" }} />
               <button type="button" className="btn btn-outline" onClick={clearVoice}>Remove</button>
             </div>
           )}
         </div>
 
         <div className="form-group">
-          <label htmlFor="photo">Photo <span style={{fontWeight:400,color:"var(--color-text-secondary)"}}>(optional — show the problem)</span></label>
+          <label htmlFor="photo">Photo <span style={{ fontWeight: 400, color: "var(--color-text-secondary)" }}>(optional — show the problem)</span></label>
           <input id="photo" type="file" accept="image/*" capture="environment"
             onChange={e => setPhotoFile(e.target.files[0] || null)} />
           {photoFile && <p className="form-hint">✅ {photoFile.name} ({Math.round(photoFile.size / 1024)}KB)</p>}
@@ -265,21 +265,22 @@ export default function SubmitPage() {
             <input type="checkbox" name="consent" checked={form.consent} onChange={handleChange}
               style={{ width: "auto", marginTop: ".2rem" }} required />
             <span style={{ fontSize: ".9rem" }}>
-              I consent to my submission being processed and used (anonymously in aggregate) to help prioritize constituency development works.
-              My personal details will not be shared publicly.
+              I consent to my submission being processed and used (anonymously in aggregate) to help prioritize
+              constituency development works. My personal details will not be shared publicly.
             </span>
           </label>
         </div>
 
         <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>
-          {submitting ? <><span className="spinner" /> Submitting...</> : "🚀 Submit Request"}
+          {submitting
+            ? <><span className="spinner" /> Submitting...</>
+            : "🚀 Submit Request"}
         </button>
       </div>
     </form>
   );
 }
 
-// Helper: convert Blob to base64 string
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
