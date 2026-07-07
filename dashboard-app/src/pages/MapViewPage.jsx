@@ -1,120 +1,54 @@
 import { useState, useEffect } from "react";
 import { collection, query, orderBy, getDocs } from "firebase/firestore";
 import { db } from "../firebase.js";
-
-// Google Maps is loaded via script tag at runtime using the Maps JS API key
-const MAPS_KEY = import.meta.env.VITE_MAPS_API_KEY;
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
 const CATEGORY_COLORS = {
-  education: "#1a73e8", health: "#ea4335", roads: "#fbbc04",
-  water: "#34a853", sanitation: "#9c27b0", employment: "#ff9800",
-  agriculture: "#4caf50", electricity: "#ffeb3b", housing: "#e91e63", other: "#9e9e9e"
+  education: "#1a73e8",
+  health: "#ea4335",
+  roads: "#fbbc04",
+  water: "#34a853",
+  sanitation: "#9c27b0",
+  employment: "#ff9800",
+  agriculture: "#4caf50",
+  electricity: "#f4c430",
+  housing: "#e91e63",
+  other: "#9e9e9e"
 };
+
+// Fits map bounds to all markers
+function FitBounds({ positions }) {
+  const map = useMap();
+  useEffect(() => {
+    if (positions.length > 0) {
+      map.fitBounds(positions, { padding: [40, 40] });
+    }
+  }, [positions, map]);
+  return null;
+}
 
 export default function MapViewPage() {
   const [clusters, setClusters] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [mapLoaded, setMapLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
       const snap = await getDocs(query(collection(db, "clusters"), orderBy("rank", "asc")));
       setClusters(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
     }
     load();
   }, []);
 
-  // Load Google Maps script dynamically
-  useEffect(() => {
-    if (window.google?.maps) { setMapLoaded(true); return; }
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&libraries=visualization`;
-    script.async = true;
-    script.onload = () => setMapLoaded(true);
-    document.head.appendChild(script);
-  }, []);
+  // Only clusters that have valid coordinates
+  const mappable = clusters.filter(c => c.location_centroid?.lat && c.location_centroid?.lng);
 
-  // Initialize map after both are ready
-  useEffect(() => {
-    if (!mapLoaded || clusters.length === 0) return;
-    const mapEl = document.getElementById("gmap");
-    if (!mapEl) return;
+  // Positions for fitBounds
+  const positions = mappable.map(c => [c.location_centroid.lat, c.location_centroid.lng]);
 
-    const map = new window.google.maps.Map(mapEl, {
-      center: { lat: 21.1458, lng: 79.0882 }, // Default: Nagpur
-      zoom: 12,
-      mapTypeControl: false,
-      streetViewControl: false
-    });
-
-    // Plot markers for each cluster
-    clusters.forEach(cluster => {
-      const loc = cluster.location_centroid;
-      if (!loc?.lat || !loc?.lng) return;
-
-      const color = CATEGORY_COLORS[cluster.category] || "#9e9e9e";
-      const size = Math.min(60, 20 + (cluster.citizen_count || 1) * 2);
-
-      const marker = new window.google.maps.Marker({
-        position: { lat: loc.lat, lng: loc.lng },
-        map,
-        title: `Rank #${cluster.rank}: ${cluster.category} — ${cluster.ward}`,
-        icon: {
-          path: window.google.maps.SymbolPath.CIRCLE,
-          scale: size / 5,
-          fillColor: color,
-          fillOpacity: 0.8,
-          strokeColor: "#fff",
-          strokeWeight: 2
-        }
-      });
-
-      const infoContent = `
-        <div style="max-width:220px;font-family:sans-serif;font-size:13px">
-          <strong>Rank #${cluster.rank} — ${cluster.category}</strong><br/>
-          <strong>${cluster.ward}</strong><br/>
-          ${cluster.citizen_count} submissions · Urgency: ${cluster.urgency_score?.toFixed(1)}/5<br/>
-          <span style="color:#5f6368;font-size:12px">${cluster.summary?.substring(0, 100) || ""}...</span>
-        </div>`;
-
-      const infoWindow = new window.google.maps.InfoWindow({ content: infoContent });
-      marker.addListener("click", () => {
-        infoWindow.open(map, marker);
-        setSelected(cluster);
-      });
-    });
-  }, [mapLoaded, clusters]);
-
-  if (!MAPS_KEY || MAPS_KEY === "your-google-maps-api-key") {
-    return (
-      <div>
-        <div className="page-header">
-          <div className="page-title">Map View</div>
-        </div>
-        <div className="alert alert-info">
-          ⚠️ Google Maps API key not configured. Set <code>VITE_MAPS_API_KEY</code> in your <code>.env</code> file and rebuild.
-          <br /><br />
-          Below is a table fallback showing cluster locations:
-        </div>
-        <div className="card">
-          <table>
-            <thead><tr><th>Rank</th><th>Category</th><th>Ward</th><th>Citizens</th><th>Urgency</th></tr></thead>
-            <tbody>
-              {clusters.filter(c => c.location_centroid?.lat).map(c => (
-                <tr key={c.id}>
-                  <td>#{c.rank}</td>
-                  <td><span className={`cat-chip cat-${c.category}`}>{c.category}</span></td>
-                  <td>{c.ward}</td>
-                  <td>{c.citizen_count}</td>
-                  <td>{c.urgency_score?.toFixed(1)}/5</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
+  // Default center: India
+  const defaultCenter = [20.5937, 78.9629];
 
   return (
     <div>
@@ -135,16 +69,92 @@ export default function MapViewPage() {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-        <div id="gmap" className="map-container" />
+      <div className="card" style={{ padding: 0, overflow: "hidden", borderRadius: "var(--radius)" }}>
+        {loading ? (
+          <div style={{ height: 480, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span className="spinner" /> Loading map...
+          </div>
+        ) : (
+          <MapContainer
+            center={defaultCenter}
+            zoom={5}
+            style={{ height: 480, width: "100%" }}
+            scrollWheelZoom={true}
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+
+            {positions.length > 0 && <FitBounds positions={positions} />}
+
+            {mappable.map(cluster => {
+              const color = CATEGORY_COLORS[cluster.category] || "#9e9e9e";
+              const radius = Math.min(30, 8 + (cluster.citizen_count || 1) * 2);
+
+              return (
+                <CircleMarker
+                  key={cluster.id}
+                  center={[cluster.location_centroid.lat, cluster.location_centroid.lng]}
+                  radius={radius}
+                  pathOptions={{
+                    color: "#fff",
+                    weight: 2,
+                    fillColor: color,
+                    fillOpacity: 0.85
+                  }}
+                >
+                  <Popup>
+                    <div style={{ minWidth: 200, fontFamily: "sans-serif", fontSize: 13 }}>
+                      <strong>Rank #{cluster.rank} — {cluster.category}</strong><br />
+                      <strong style={{ fontSize: 14 }}>{cluster.ward}</strong><br />
+                      <span style={{ color: "#5f6368" }}>
+                        {cluster.citizen_count} submission{cluster.citizen_count !== 1 ? "s" : ""} &nbsp;·&nbsp;
+                        Urgency: {cluster.urgency_score?.toFixed(1) || "?"}/5
+                      </span><br />
+                      {cluster.summary && (
+                        <p style={{ marginTop: 6, color: "#3c4043", fontSize: 12 }}>
+                          {cluster.summary.substring(0, 140)}...
+                        </p>
+                      )}
+                      <span className={`status-badge status-${cluster.status}`} style={{ fontSize: 11 }}>
+                        {cluster.status?.replace(/_/g, " ")}
+                      </span>
+                    </div>
+                  </Popup>
+                </CircleMarker>
+              );
+            })}
+          </MapContainer>
+        )}
       </div>
 
-      {selected && (
+      {/* Fallback table when no coordinates available */}
+      {!loading && mappable.length === 0 && (
         <div className="card" style={{ marginTop: "1rem" }}>
-          <strong>Selected: Rank #{selected.rank} — {selected.ward}</strong>
-          <p style={{ marginTop: ".5rem", fontSize: ".875rem" }}>{selected.summary}</p>
-          {selected.explanation && (
-            <div className="explanation-box" style={{ marginTop: ".75rem" }}>💡 {selected.explanation}</div>
+          <div className="alert alert-info">
+            No clusters have GPS coordinates yet. Submit requests using the GPS button on the citizen form to see them on the map.
+          </div>
+          {clusters.length > 0 && (
+            <>
+              <div className="card-title" style={{ marginTop: "1rem" }}>All Clusters (no coordinates)</div>
+              <table>
+                <thead>
+                  <tr><th>Rank</th><th>Category</th><th>Ward</th><th>Citizens</th><th>Urgency</th></tr>
+                </thead>
+                <tbody>
+                  {clusters.map(c => (
+                    <tr key={c.id}>
+                      <td>#{c.rank}</td>
+                      <td><span className={`cat-chip cat-${c.category}`}>{c.category}</span></td>
+                      <td>{c.ward}</td>
+                      <td>{c.citizen_count}</td>
+                      <td>{c.urgency_score?.toFixed(1)}/5</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
         </div>
       )}
