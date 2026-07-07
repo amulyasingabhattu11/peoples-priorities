@@ -1,6 +1,9 @@
 import { useState, useRef } from "react";
 
-const FUNCTIONS_BASE = import.meta.env.VITE_FUNCTIONS_URL || "https://us-central1-YOUR_PROJECT.cloudfunctions.net";
+// Use local emulator in development, deployed URL in production
+const FUNCTIONS_BASE = import.meta.env.DEV
+  ? "http://localhost:5001/gdgproject-b3e48/us-central1"
+  : (import.meta.env.VITE_FUNCTIONS_URL || "https://us-central1-gdgproject-b3e48.cloudfunctions.net");
 
 const CATEGORIES = [
   { value: "", label: "AI will detect — or choose manually" },
@@ -77,7 +80,33 @@ export default function SubmitPage() {
   function captureLocation() {
     if (!navigator.geolocation) return setError("Geolocation not supported in this browser.");
     navigator.geolocation.getCurrentPosition(
-      pos => setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      async pos => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        setLocation({ lat, lng });
+
+        // Reverse geocode using Google Maps Geocoding API or free OpenStreetMap Nominatim
+        try {
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`
+          );
+          const data = await resp.json();
+          if (data && data.address) {
+            const a = data.address;
+            // Build a readable locality string from available fields
+            const parts = [
+              a.suburb || a.neighbourhood || a.village || a.town || a.city_district,
+              a.city || a.town || a.county,
+              a.state
+            ].filter(Boolean);
+            const address = parts.join(", ");
+            if (address) {
+              setForm(f => ({ ...f, ward_village: address }));
+            }
+          }
+        } catch {
+          // Geocoding failed silently — user can still type manually
+        }
+      },
       () => setError("Could not get location. Please enter your ward/village name manually.")
     );
   }
