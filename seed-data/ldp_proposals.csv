@@ -1,0 +1,9 @@
+proposal_id,ward_id,category,title,estimated_cost_lakhs,status
+ldp_001,ward_003,education,Upgrade Primary School Ward 3,45.0,proposed
+ldp_002,ward_006,health,Mobile Health Unit for Ward 6,28.5,approved
+ldp_003,ward_007,water,Borewell and Water Tank Ward 7,18.0,proposed
+ldp_004,ward_003,roads,Repair Main Road Ward 3 North,65.0,proposed
+ldp_005,ward_001,sanitation,Open Drain Cover Ward 1 Market,12.0,in_progress
+ldp_006,ward_002,education,New Classroom Block Ward 2 School,55.0,proposed
+ldp_007,ward_005,electricity,Solar Street Lights Ward 5,22.0,approved
+ldp_008,ward_009,employment,Skill Development Centre Ward 9,80.0,proposed
