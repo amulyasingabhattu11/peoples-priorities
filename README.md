@@ -32,14 +32,12 @@ peoples-priorities/
 
 ---
 
----
+## 🔗 Live Links
 
-## Link
-
-```
-citizen-app:https://gdgproject-b3e48.web.app/submit
-mp-dashboard:https://gdgproject-dashboard.web.app/login
-```
+| App | URL |
+|---|---|
+| Citizen App | https://gdgproject-b3e48.web.app/submit |
+| MP Dashboard | https://gdgproject-dashboard.web.app/login |
 
 ---
 
@@ -61,7 +59,7 @@ mp-dashboard:https://gdgproject-dashboard.web.app/login
 
 ---
 
-## Prerequisites
+## ✅ Prerequisites
 
 - Node.js ≥ 20
 - npm ≥ 9
@@ -282,8 +280,6 @@ Citizen (Web Form) → Cloud Functions → Gemini API (classify + embed)
                                      ↓
                          MP Dashboard (React + Maps)
 ```
-
-
 
 ---
 
