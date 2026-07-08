@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "./firebase.js";
 import LoginPage from "./pages/LoginPage.jsx";
+import SignupPage from "./pages/SignupPage.jsx";
 import PriorityListPage from "./pages/PriorityListPage.jsx";
 import MapViewPage from "./pages/MapViewPage.jsx";
 import ClusterDetailPage from "./pages/ClusterDetailPage.jsx";
@@ -67,6 +68,7 @@ export default function App() {
         <main className="main-content">
           <Routes>
             <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+            <Route path="/signup" element={user ? <Navigate to="/" replace /> : <SignupPage />} />
             <Route path="/" element={<AuthGuard user={user}><PriorityListPage /></AuthGuard>} />
             <Route path="/map" element={<AuthGuard user={user}><MapViewPage /></AuthGuard>} />
             <Route path="/cluster/:id" element={<AuthGuard user={user}><ClusterDetailPage /></AuthGuard>} />
