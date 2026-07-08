@@ -32,6 +32,17 @@ peoples-priorities/
 
 ---
 
+---
+
+## Link
+
+```
+citizen-app:https://gdgproject-b3e48.web.app/submit
+mp-dashboard:https://gdgproject-dashboard.web.app/login
+```
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
