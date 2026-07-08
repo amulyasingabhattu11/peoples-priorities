@@ -272,20 +272,7 @@ Citizen (Web Form) → Cloud Functions → Gemini API (classify + embed)
                          MP Dashboard (React + Maps)
 ```
 
----
 
-## Hackathon Submission Checklist
-
-- [x] Full pipeline: citizen form → AI processing → ranked dashboard
-- [x] Gemini integration (classification, summarization, embeddings)
-- [x] Multilingual support (any Indian language via Translation API)
-- [x] Voice submissions (Speech-to-Text)
-- [x] Explainable rankings (every rank shows evidence)
-- [x] Interactive map (Google Maps)
-- [x] Firestore real-time dashboard
-- [x] Configurable weight tuner
-- [x] Citizen status tracking
-- [x] Firebase Auth for dashboard
 
 ---
 
