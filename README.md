@@ -278,7 +278,7 @@ Citizen (Web Form) → Cloud Functions → Gemini API (classify + embed)
 
 ## Team
 
-Built for GDG Hackathon 2026 — Track 1: Code for Communities.
+Tensor Titans — Track 1: Code for Communities.
 
 ---
 
